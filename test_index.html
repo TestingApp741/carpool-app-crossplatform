@@ -1,0 +1,295 @@
+<header>
+  <h1>Carpool App Frontend Smoke Test</h1>
+  <p>Quick validation of core UI components and basic interactions.</p>
+</header>
+<main>
+  <section aria-labelledby="status-check-label" role="region">
+    <h2 id="status-check-label">Backend API Status</h2>
+    <button id="check-status-btn" aria-live="polite" aria-describedby="status-message">Check API Status</button>
+    <p id="status-message" role="status" aria-atomic="true" tabindex="0">Status unknown.</p>
+  </section>
+
+  <section aria-labelledby="user-info-label" role="region">
+    <h2 id="user-info-label">User Profile Preview</h2>
+    <button id="load-user-btn" aria-live="polite" aria-describedby="user-message">Load Sample User</button>
+    <article id="user-profile" aria-live="polite" aria-atomic="true" tabindex="0" hidden>
+      <h3 id="user-name"></h3>
+      <p><strong>Email:</strong> <span id="user-email"></span></p>
+      <p><strong>Phone:</strong> <span id="user-phone"></span></p>
+      <p><strong>Preferences:</strong> <span id="user-preferences"></span></p>
+    </article>
+    <p id="user-message" role="status" aria-atomic="true" tabindex="0"></p>
+  </section>
+
+  <section aria-labelledby="ride-search-label" role="region">
+    <h2 id="ride-search-label">Ride Search Simulation</h2>
+    <form id="ride-search-form" aria-describedby="ride-search-message">
+      <label for="origin-input">Origin:</label>
+      <input type="text" id="origin-input" name="origin" placeholder="Enter origin" required autocomplete="off" />
+      <label for="destination-input">Destination:</label>
+      <input type="text" id="destination-input" name="destination" placeholder="Enter destination" required autocomplete="off" />
+      <label for="time-input">Time:</label>
+      <input type="datetime-local" id="time-input" name="time" required />
+      <button type="submit">Search Rides</button>
+    </form>
+    <p id="ride-search-message" role="status" aria-live="polite" aria-atomic="true" tabindex="0"></p>
+    <ul id="ride-results" aria-live="polite" aria-atomic="true" tabindex="0" hidden></ul>
+  </section>
+</main>
+
+<style>
+  :root {
+    --color-primary: #2a7ae2;
+    --color-success: #2e7d32;
+    --color-error: #c62828;
+    --color-bg: #f9f9f9;
+    --color-text: #222;
+    --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+      Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
+  }
+  body {
+    margin: 1rem;
+    font-family: var(--font-family);
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    line-height: 1.5;
+  }
+  header h1 {
+    font-size: 1.75rem;
+    margin-bottom: 0.25rem;
+  }
+  header p {
+    margin-top: 0;
+    font-style: italic;
+    color: #555;
+  }
+  main {
+    max-width: 480px;
+    margin: 1rem auto;
+    padding: 1rem;
+    background: white;
+    border-radius: 6px;
+    box-shadow: 0 0 8px rgba(0,0,0,0.1);
+  }
+  section {
+    margin-bottom: 2rem;
+  }
+  h2 {
+    font-size: 1.25rem;
+    border-bottom: 2px solid var(--color-primary);
+    padding-bottom: 0.25rem;
+    margin-bottom: 1rem;
+  }
+  button, input, select {
+    font-size: 1rem;
+    padding: 0.4rem 0.6rem;
+    margin-top: 0.25rem;
+    margin-bottom: 1rem;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  button {
+    background-color: var(--color-primary);
+    color: white;
+    border: none;
+    cursor: pointer;
+    transition: background-color 0.2s ease-in-out;
+  }
+  button:hover, button:focus {
+    background-color: #1a5fcc;
+    outline: none;
+  }
+  label {
+    font-weight: 600;
+    display: block;
+    margin-top: 0.5rem;
+  }
+  #user-profile {
+    border: 1px solid #ddd;
+    padding: 1rem;
+    border-radius: 4px;
+    background-color: #f0f8ff;
+  }
+  #ride-results {
+    list-style: none;
+    padding-left: 0;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    max-height: 200px;
+    overflow-y: auto;
+    background-color: #fafafa;
+  }
+  #ride-results li {
+    padding: 0.5rem;
+    border-bottom: 1px solid #eee;
+  }
+  #ride-results li:last-child {
+    border-bottom: none;
+  }
+  .success {
+    color: var(--color-success);
+  }
+  .error {
+    color: var(--color-error);
+  }
+</style>
+
+<script>
+  (() => {
+    const statusBtn = document.getElementById('check-status-btn');
+    const statusMsg = document.getElementById('status-message');
+
+    const loadUserBtn = document.getElementById('load-user-btn');
+    const userProfile = document.getElementById('user-profile');
+    const userName = document.getElementById('user-name');
+    const userEmail = document.getElementById('user-email');
+    const userPhone = document.getElementById('user-phone');
+    const userPreferences = document.getElementById('user-preferences');
+    const userMessage = document.getElementById('user-message');
+
+    const rideForm = document.getElementById('ride-search-form');
+    const rideMsg = document.getElementById('ride-search-message');
+    const rideResults = document.getElementById('ride-results');
+
+    // Utility: sanitize text to prevent injection
+    function sanitize(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Backend API base URL (assumed same origin)
+    const API_BASE = '';
+
+    // Check backend API status
+    statusBtn.addEventListener('click', async () => {
+      statusMsg.textContent = 'Checking...';
+      statusMsg.className = '';
+      try {
+        const resp = await fetch(`${API_BASE}/status`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        if (data.status === 'ok') {
+          statusMsg.textContent = 'API is reachable and healthy.';
+          statusMsg.className = 'success';
+        } else {
+          statusMsg.textContent = 'API responded with unexpected status.';
+          statusMsg.className = 'error';
+        }
+      } catch (err) {
+        statusMsg.textContent = `Error: ${err.message}`;
+        statusMsg.className = 'error';
+      }
+      statusMsg.focus();
+    });
+
+    // Load sample user profile from backend
+    loadUserBtn.addEventListener('click', async () => {
+      userMessage.textContent = 'Loading user profile...';
+      userMessage.className = '';
+      userProfile.hidden = true;
+      try {
+        const resp = await fetch(`${API_BASE}/user/sample`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const user = await resp.json();
+        userName.textContent = sanitize(user.name || 'N/A');
+        userEmail.textContent = sanitize(user.email || 'N/A');
+        userPhone.textContent = sanitize(user.phone || 'N/A');
+        if (user.preferences && typeof user.preferences === 'object') {
+          const prefs = Object.entries(user.preferences)
+            .map(([k,v]) => `${sanitize(k)}: ${sanitize(String(v))}`)
+            .join(', ');
+          userPreferences.textContent = prefs || 'None';
+        } else {
+          userPreferences.textContent = 'None';
+        }
+        userProfile.hidden = false;
+        userMessage.textContent = 'User profile loaded successfully.';
+        userMessage.className = 'success';
+      } catch (err) {
+        userMessage.textContent = `Failed to load user profile: ${err.message}`;
+        userMessage.className = 'error';
+      }
+      userMessage.focus();
+    });
+
+    // Simulate ride search
+    rideForm.addEventListener('submit', async (evt) => {
+      evt.preventDefault();
+      rideMsg.textContent = '';
+      rideMsg.className = '';
+      rideResults.innerHTML = '';
+      rideResults.hidden = true;
+
+      const origin = rideForm.origin.value.trim();
+      const destination = rideForm.destination.value.trim();
+      const time = rideForm.time.value;
+
+      if (!origin || !destination || !time) {
+        rideMsg.textContent = 'Please fill in all fields.';
+        rideMsg.className = 'error';
+        rideMsg.focus();
+        return;
+      }
+
+      rideMsg.textContent = 'Searching for rides...';
+
+      try {
+        // Simulated API call - replace with real endpoint when available
+        // For now, mock results with a delay
+        await new Promise(r => setTimeout(r, 700));
+
+        // Mocked ride results
+        const mockRides = [
+          {
+            driver: 'Alice Johnson',
+            origin,
+            destination,
+            time,
+            preferences: 'Non-smoking, Female driver',
+          },
+          {
+            driver: 'Bob Smith',
+            origin,
+            destination,
+            time,
+            preferences: 'Smoking allowed, Music: Jazz',
+          },
+          {
+            driver: 'Carol Lee',
+            origin,
+            destination,
+            time,
+            preferences: 'Non-smoking, No music',
+          }
+        ];
+
+        if (mockRides.length === 0) {
+          rideMsg.textContent = 'No rides found matching your criteria.';
+          rideMsg.className = '';
+          rideResults.hidden = true;
+        } else {
+          rideMsg.textContent = `Found ${mockRides.length} rides.`;
+          rideMsg.className = 'success';
+          rideResults.hidden = false;
+          rideResults.innerHTML = mockRides.map(ride => `
+            <li>
+              <strong>Driver:</strong> ${sanitize(ride.driver)}<br/>
+              <strong>Origin:</strong> ${sanitize(ride.origin)}<br/>
+              <strong>Destination:</strong> ${sanitize(ride.destination)}<br/>
+              <strong>Time:</strong> ${sanitize(new Date(ride.time).toLocaleString())}<br/>
+              <strong>Preferences:</strong> ${sanitize(ride.preferences)}
+            </li>
+          `).join('');
+        }
+      } catch (err) {
+        rideMsg.textContent = `Error searching rides: ${err.message}`;
+        rideMsg.className = 'error';
+        rideResults.hidden = true;
+      }
+      rideMsg.focus();
+    });
+  })();
+</script>
